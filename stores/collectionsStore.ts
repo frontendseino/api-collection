@@ -10,6 +10,35 @@ const generateId = () => {
   return Math.random().toString(36).substring(2) + Date.now().toString(36);
 };
 
+function sanitizeSavedRequest(request: SavedRequest): SavedRequest {
+  if (request.isDoc) return request;
+
+  return {
+    ...request,
+    openApiDetail: undefined,
+    openApiEnvironments: undefined,
+    selectedOpenApiEnvironmentId: undefined,
+    openApiEnvironmentValues: undefined,
+    openApiBaseUrl: undefined,
+  };
+}
+
+function sanitizeFolder(folder: Folder): Folder {
+  return {
+    ...folder,
+    requests: folder.requests.map(sanitizeSavedRequest),
+    folders: folder.folders ? folder.folders.map(sanitizeFolder) : [],
+  };
+}
+
+function sanitizeCollection(collection: Collection): Collection {
+  return {
+    ...collection,
+    requests: collection.requests.map(sanitizeSavedRequest),
+    folders: collection.folders.map(sanitizeFolder),
+  };
+}
+
 interface CollectionsStoreState extends CollectionsStore {
   // Collections operations
   addCollection: (name: string) => Collection;
@@ -72,11 +101,12 @@ export const useCollectionsStore = create<CollectionsStoreState>()(
       },
 
       importCollection: (collection: Collection) => {
+        const sanitizedCollection = sanitizeCollection(collection);
         set((state) => ({
-          collections: [...state.collections, collection],
+          collections: [...state.collections, sanitizedCollection],
           ui: {
             ...state.ui,
-            expandedCollections: [...state.ui.expandedCollections, collection.id],
+            expandedCollections: [...state.ui.expandedCollections, sanitizedCollection.id],
           },
         }));
       },
@@ -264,18 +294,19 @@ export const useCollectionsStore = create<CollectionsStoreState>()(
 
       // Saved request operations
       addSavedRequest: (collectionId: string, folderId: string | null, request: SavedRequest) => {
+        const sanitizedRequest = sanitizeSavedRequest(request);
         set((state) => ({
           collections: state.collections.map((col) => {
             if (col.id !== collectionId) return col;
 
             if (folderId === null) {
-              return { ...col, requests: [...col.requests, request] };
+              return { ...col, requests: [...col.requests, sanitizedRequest] };
             }
 
             const addRequestRecursive = (folders: Folder[]): Folder[] => {
               return folders.map((f) => {
                 if (f.id === folderId) {
-                  return { ...f, requests: [...f.requests, request] };
+                  return { ...f, requests: [...f.requests, sanitizedRequest] };
                 }
                 return { ...f, folders: f.folders ? addRequestRecursive(f.folders) : [] };
               });
@@ -285,7 +316,7 @@ export const useCollectionsStore = create<CollectionsStoreState>()(
           }),
         }));
 
-        return request;
+        return sanitizedRequest;
       },
 
       updateSavedRequest: (collectionId: string, requestId: string, updates: Partial<SavedRequest>) => {

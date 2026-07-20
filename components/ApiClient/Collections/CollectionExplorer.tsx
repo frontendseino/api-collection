@@ -415,16 +415,19 @@ export function CollectionExplorer({ onOpenRequest }: CollectionExplorerProps) {
     const isDoc = leaf.protocol === 'doc';
     const requestParams = leaf.parameters.filter((param) => param.in === 'query' || param.in === 'path');
     const headerParams = leaf.parameters.filter((param) => param.in === 'header');
-    const environmentValues = Object.fromEntries(
-      (fullTree.environments || []).flatMap((environment) =>
-        environment.variables.map((variable) => [variable.name, variable.defaultValue || ''])
-      )
-    );
+    const primaryBaseUrl = fullTree.environments?.[0]?.url || '';
+    const normalizedPath = leaf.url.startsWith('/') ? leaf.url : `/${leaf.url}`;
+    const requestUrl = isDoc
+      ? ''
+      : primaryBaseUrl
+        ? `{{base_url}}${normalizedPath}`
+        : leaf.url;
+
     const savedRequest: SavedRequest = {
       id: leaf.id,
       name: leaf.label,
       method: (leaf.protocol === 'http' ? (leaf.method as HTTPMethod) : 'GET'),
-      url: isDoc ? '' : leaf.url,
+      url: requestUrl,
       params: requestParams.map((param) => ({
         id: `${leaf.id}-${param.in}-${param.name}`,
         key: param.name,
@@ -453,14 +456,6 @@ export function CollectionExplorer({ onOpenRequest }: CollectionExplorerProps) {
       xMarkId: leaf.meta.markId,
       isDoc,
       docContent: leaf.docContent || '',
-      openApiDetail: leaf,
-      openApiEnvironments: fullTree.environments || [],
-      selectedOpenApiEnvironmentId: fullTree.environments?.[0]?.id || undefined,
-      openApiEnvironmentValues: {
-        host: '',
-        ...environmentValues,
-      },
-      openApiBaseUrl: '',
       savedAt: new Date().toISOString()
     };
     onOpenRequest(savedRequest, 'openapi-imported');
@@ -548,7 +543,6 @@ export function CollectionExplorer({ onOpenRequest }: CollectionExplorerProps) {
                 {isDoc ? 'MD' : (leaf.method || 'REQ')}
               </span>
               {isDoc && <BookOpen className="w-3 h-3 text-blue-400 shrink-0" />}
-              {!isDoc && leaf.auth && <Lock className="w-3 h-3 text-amber-400 shrink-0" />}
               <span className="text-xs text-zinc-400 group-hover:text-zinc-200 truncate" title={leaf.label}>
                 {leaf.label}
               </span>

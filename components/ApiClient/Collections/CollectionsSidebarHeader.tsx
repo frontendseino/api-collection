@@ -5,9 +5,15 @@ import { useState } from 'react';
 
 interface CollectionsSidebarHeaderProps {
   onFilterChange?: (filter: string) => void;
+  onCreateCollection?: () => void;
+  onImportCollection?: () => void;
 }
 
-export function CollectionsSidebarHeader({ onFilterChange }: CollectionsSidebarHeaderProps) {
+export function CollectionsSidebarHeader({
+  onFilterChange,
+  onCreateCollection,
+  onImportCollection,
+}: CollectionsSidebarHeaderProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedFilter, setSelectedFilter] = useState('All');
@@ -63,10 +69,26 @@ export function CollectionsSidebarHeader({ onFilterChange }: CollectionsSidebarH
 
         {/* Add Button */}
         <button
+          onClick={onCreateCollection}
           className="p-1.5 bg-zinc-800 border border-zinc-700 rounded hover:bg-zinc-700 transition-colors text-zinc-400 hover:text-zinc-200"
-          title="Add new"
+          title="Create collection"
         >
           <Plus className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="px-2 pb-2 flex gap-2">
+        <button
+          onClick={onCreateCollection}
+          className="flex-1 rounded border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700"
+        >
+          New
+        </button>
+        <button
+          onClick={onImportCollection}
+          className="flex-1 rounded border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-zinc-700"
+        >
+          Import
         </button>
       </div>
 

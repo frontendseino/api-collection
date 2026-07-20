@@ -17,6 +17,9 @@ interface FolderItemProps {
   onDuplicate: (collectionId: string, requestId: string) => void;
   onDeleteFolder: (collectionId: string, folderId: string) => void;
   onRenameFolder: (collectionId: string, folderId: string, newName: string) => void;
+  onAddRequest: (collectionId: string, folderId: string | null) => void;
+  onAddFolder: (collectionId: string, parentFolderId: string | null) => void;
+  onDuplicateFolder: (collectionId: string, folderId: string) => void;
   onToggleFolderExpand: (folderId: string) => void;
   expandedFolders: string[];
 }
@@ -32,6 +35,9 @@ export function FolderItem({
   onDuplicate,
   onDeleteFolder,
   onRenameFolder,
+  onAddRequest,
+  onAddFolder,
+  onDuplicateFolder,
   onToggleFolderExpand,
   expandedFolders,
 }: FolderItemProps) {
@@ -52,7 +58,10 @@ export function FolderItem({
   };
 
   const menuItems = [
+    { label: 'Add Request', onClick: () => onAddRequest(collectionId, folder.id) },
+    { label: 'Add Folder', onClick: () => onAddFolder(collectionId, folder.id) },
     { label: 'Rename', onClick: () => setIsRenaming(true) },
+    { label: 'Duplicate', onClick: () => onDuplicateFolder(collectionId, folder.id) },
     { label: 'Delete', onClick: () => onDeleteFolder(collectionId, folder.id), variant: 'destructive' as const },
   ];
 
@@ -103,9 +112,21 @@ export function FolderItem({
           <button
             onClick={(e) => {
               e.stopPropagation();
+              onAddRequest(collectionId, folder.id);
+            }}
+            className="rounded p-0.5 text-zinc-500 transition-colors hover:bg-zinc-700 hover:text-zinc-200"
+            title="Add request"
+          >
+            <span className="block text-sm leading-none">+</span>
+          </button>
+
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
               handleContextMenu(e as any);
             }}
-            className="opacity-0 group-hover:opacity-100 p-0.5 hover:bg-zinc-700 rounded transition-opacity"
+            className="p-0.5 hover:bg-zinc-700 rounded transition-colors text-zinc-400 hover:text-zinc-200"
+            title="Folder actions"
           >
             <MoreVertical className="w-4 h-4 text-zinc-400" />
           </button>
@@ -138,6 +159,9 @@ export function FolderItem({
                 onDuplicate={onDuplicate}
                 onDeleteFolder={onDeleteFolder}
                 onRenameFolder={onRenameFolder}
+                onAddRequest={onAddRequest}
+                onAddFolder={onAddFolder}
+                onDuplicateFolder={onDuplicateFolder}
                 onToggleFolderExpand={onToggleFolderExpand}
                 expandedFolders={expandedFolders}
               />

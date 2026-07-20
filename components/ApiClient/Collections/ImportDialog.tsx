@@ -23,7 +23,7 @@ export function ImportDialog({ isOpen, onClose }: ImportDialogProps) {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { importCollection } = useCollectionsStore();
-  const { importEnvironment } = useEnvironmentsStore();
+  const { importEnvironment, setActiveEnvironment, activeEnvironmentId } = useEnvironmentsStore();
 
   const handleParse = async (jsonData: string) => {
     try {
@@ -109,6 +109,9 @@ export function ImportDialog({ isOpen, onClose }: ImportDialogProps) {
     parsedData.environments.forEach((env) => {
       importEnvironment(env);
     });
+    if (parsedData.environments.length > 0 && !activeEnvironmentId) {
+      setActiveEnvironment(parsedData.environments[0].id);
+    }
     
     setParsedData(null);
     setJsonText('');

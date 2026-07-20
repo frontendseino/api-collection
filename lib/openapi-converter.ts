@@ -55,6 +55,11 @@ interface PathMethodObject {
   'x-protocol'?: string;
 }
 
+function buildImportedRequestUrl(pathKey: string): string {
+  const normalizedPath = pathKey.startsWith('/') ? pathKey : `/${pathKey}`;
+  return `{{base_url}}${normalizedPath}`;
+}
+
 interface OpenAPI3Data {
   openapi?: string;
   info?: {
@@ -285,9 +290,12 @@ export async function parseOpenAPI3(data: OpenAPI3Data): Promise<ParseResult> {
 
           const params: KeyValuePair[] = [];
           const headers: KeyValuePair[] = [];
+          const rawPathParams = Array.isArray((pathValue as PathMethodObject).parameters)
+            ? (pathValue as PathMethodObject).parameters || []
+            : [];
+          const rawMethodParams = Array.isArray(reqObj.parameters) ? reqObj.parameters : [];
 
-          if (reqObj.parameters && Array.isArray(reqObj.parameters)) {
-            reqObj.parameters.forEach((param) => {
+          [...rawPathParams, ...rawMethodParams].forEach((param) => {
               const val = String(
                 param.example !== undefined
                   ? param.example
@@ -309,7 +317,6 @@ export async function parseOpenAPI3(data: OpenAPI3Data): Promise<ParseResult> {
                 params.push(item);
               }
             });
-          }
 
           let bodyMode: 'none' | 'raw' = 'none';
           let rawType: 'json' | undefined;
@@ -325,7 +332,7 @@ export async function parseOpenAPI3(data: OpenAPI3Data): Promise<ParseResult> {
             id: reqObj['x-target-id'] || generateId(),
             name: reqObj.summary || pathKey,
             method: methodUpper,
-            url: pathKey,
+            url: buildImportedRequestUrl(pathKey),
             params,
             headers,
             body: {

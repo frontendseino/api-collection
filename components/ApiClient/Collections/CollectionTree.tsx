@@ -8,6 +8,8 @@ import { CollectionItem } from './CollectionItem';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 import { ImportDialog } from './ImportDialog';
 import { CollectionsSidebarHeader } from './CollectionsSidebarHeader';
+import type { SavedRequest } from '@/types/api';
+import { EMPTY_REQUEST_AUTH, EMPTY_REQUEST_BODY } from '@/types/request';
 
 interface CollectionTreeProps {
   onOpenRequest: (request: SavedRequest, collectionId: string) => void;
@@ -19,12 +21,15 @@ export function CollectionTree({ onOpenRequest }: CollectionTreeProps) {
   const expandedFolders = useCollectionsStore((state) => state.ui.expandedFolders);
   
   const addCollection = useCollectionsStore((state) => state.addCollection);
+  const addFolder = useCollectionsStore((state) => state.addFolder);
   const deleteCollection = useCollectionsStore((state) => state.deleteCollection);
   const updateCollection = useCollectionsStore((state) => state.updateCollection);
   const duplicateCollection = useCollectionsStore((state) => state.duplicateCollection);
+  const duplicateFolder = useCollectionsStore((state) => state.duplicateFolder);
   const toggleCollectionExpanded = useCollectionsStore((state) => state.toggleCollectionExpanded);
   const toggleFolderExpanded = useCollectionsStore((state) => state.toggleFolderExpanded);
   
+  const addSavedRequest = useCollectionsStore((state) => state.addSavedRequest);
   const deleteSavedRequest = useCollectionsStore((state) => state.deleteSavedRequest);
   const updateSavedRequest = useCollectionsStore((state) => state.updateSavedRequest);
   const duplicateSavedRequest = useCollectionsStore((state) => state.duplicateSavedRequest);
@@ -53,6 +58,36 @@ export function CollectionTree({ onOpenRequest }: CollectionTreeProps) {
     setDeleteConfirm({ type: 'collection', id: collectionId });
   };
 
+  const createBlankRequest = (name: string): SavedRequest => ({
+    id: Math.random().toString(36).substring(2) + Date.now().toString(36),
+    name,
+    method: 'GET',
+    url: '',
+    params: [],
+    headers: [],
+    body: { ...EMPTY_REQUEST_BODY },
+    auth: { ...EMPTY_REQUEST_AUTH },
+    savedAt: new Date().toISOString(),
+  });
+
+  const handleAddRequest = (collectionId: string, folderId: string | null) => {
+    const requestName = window.prompt('Request name', 'New Request');
+    if (!requestName?.trim()) return;
+
+    const request = addSavedRequest(collectionId, folderId, createBlankRequest(requestName.trim()));
+    onOpenRequest(request, collectionId);
+  };
+
+  const handleAddFolder = (collectionId: string, parentFolderId: string | null) => {
+    const folderName = window.prompt('Folder name', 'New Folder');
+    if (!folderName?.trim()) return;
+    addFolder(collectionId, parentFolderId, folderName.trim());
+  };
+
+  const handleDuplicateFolder = (collectionId: string, folderId: string) => {
+    duplicateFolder(collectionId, folderId, null);
+  };
+
   const confirmDelete = () => {
     if (!deleteConfirm) return;
     
@@ -68,7 +103,10 @@ export function CollectionTree({ onOpenRequest }: CollectionTreeProps) {
   return (
     <div className="flex flex-col h-full bg-zinc-950">
       {/* Search and Filter Header */}
-      <CollectionsSidebarHeader />
+      <CollectionsSidebarHeader
+        onCreateCollection={() => setIsAddingCollection(true)}
+        onImportCollection={() => setIsImportDialogOpen(true)}
+      />
 
       {/* Collections List */}
       <div className="flex-1 overflow-y-auto space-y-0">
@@ -115,6 +153,9 @@ export function CollectionTree({ onOpenRequest }: CollectionTreeProps) {
               onRenameFolder={(collectionId, folderId, newName) =>
                 updateFolder(collectionId, folderId, newName)
               }
+              onAddRequest={handleAddRequest}
+              onAddFolder={handleAddFolder}
+              onDuplicateFolder={handleDuplicateFolder}
               onToggleFolderExpand={toggleFolderExpanded}
               expandedFolders={expandedFolders}
             />

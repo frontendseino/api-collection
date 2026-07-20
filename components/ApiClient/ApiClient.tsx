@@ -8,21 +8,35 @@ import { Splitter } from './Splitter';
 import { EnvironmentSelector } from './Environments/EnvironmentSelector';
 import { useRequest } from '@/context/RequestContext';
 
+function normalizeOpenedRequest(request: SavedRequest): SavedRequest {
+  if (request.isDoc) return request;
+
+  return {
+    ...request,
+    openApiDetail: undefined,
+    openApiEnvironments: undefined,
+    selectedOpenApiEnvironmentId: undefined,
+    openApiEnvironmentValues: undefined,
+    openApiBaseUrl: undefined,
+  };
+}
+
 export function ApiClient() {
   const { addTab } = useRequest();
 
   const handleOpenRequest = (request: SavedRequest, collectionId?: string) => {
     const newTabId = Math.random().toString(36).substring(2) + Date.now().toString(36);
+    const normalizedRequest = normalizeOpenedRequest(request);
     addTab({
       id: newTabId,
-      name: request.name,
+      name: normalizedRequest.name,
       request: {
-        ...request,
+        ...normalizedRequest,
       },
       response: null,
       isLoading: false,
       isSaved: false,
-      linkedRequestId: request.id,
+      linkedRequestId: normalizedRequest.id,
       collectionId,
     });
   };
