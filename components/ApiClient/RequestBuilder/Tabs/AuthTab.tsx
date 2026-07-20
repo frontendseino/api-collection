@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/select';
 import { useRequest } from '@/context/RequestContext';
 import { AUTH_TYPES } from '@/lib/constants';
-import type { AuthType } from '@/types/api';
+import type { RequestAuthType } from '@/types/request';
 
 export function AuthTab() {
   const { getActiveTab, updateTabRequest } = useRequest();
@@ -19,47 +19,17 @@ export function AuthTab() {
 
   const { auth } = activeTab.request;
 
-  const handleAuthTypeChange = (newType: AuthType) => {
+  const handleAuthTypeChange = (newType: RequestAuthType) => {
     updateTabRequest(activeTab.id, (req) => ({
       ...req,
       auth: {
         type: newType,
-      },
-    }));
-  };
-
-  const handleBearerChange = (value: string) => {
-    updateTabRequest(activeTab.id, (req) => ({
-      ...req,
-      auth: {
-        ...req.auth,
-        bearer: value,
-      },
-    }));
-  };
-
-  const handleBasicUsernameChange = (value: string) => {
-    updateTabRequest(activeTab.id, (req) => ({
-      ...req,
-      auth: {
-        ...req.auth,
-        basic: {
-          username: value,
-          password: req.auth.basic?.password || '',
-        },
-      },
-    }));
-  };
-
-  const handleBasicPasswordChange = (value: string) => {
-    updateTabRequest(activeTab.id, (req) => ({
-      ...req,
-      auth: {
-        ...req.auth,
-        basic: {
-          username: req.auth.basic?.username || '',
-          password: value,
-        },
+        bearerToken: newType === 'bearer' ? req.auth.bearerToken || '' : undefined,
+        basic: newType === 'basic' ? req.auth.basic || { username: '', password: '' } : undefined,
+        apiKey:
+          newType === 'apiKey'
+            ? req.auth.apiKey || { key: '', value: '', in: 'header' }
+            : undefined,
       },
     }));
   };
@@ -68,7 +38,7 @@ export function AuthTab() {
     <div className="p-4 space-y-4">
       <div>
         <label className="text-sm font-medium text-foreground block mb-2">Auth Type</label>
-        <Select value={auth.type} onValueChange={(v) => handleAuthTypeChange(v as AuthType)}>
+        <Select value={auth.type} onValueChange={(v) => handleAuthTypeChange(v as RequestAuthType)}>
           <SelectTrigger className="w-40">
             <SelectValue />
           </SelectTrigger>
@@ -93,8 +63,17 @@ export function AuthTab() {
           <label className="text-sm font-medium text-foreground block mb-2">Token</label>
           <input
             type="text"
-            value={auth.bearer || ''}
-            onChange={(e) => handleBearerChange(e.target.value)}
+            value={auth.bearerToken || ''}
+            onChange={(e) =>
+              updateTabRequest(activeTab.id, (req) => ({
+                ...req,
+                auth: {
+                  ...req.auth,
+                  type: 'bearer',
+                  bearerToken: e.target.value,
+                },
+              }))
+            }
             placeholder="Your bearer token"
             className="w-full bg-input border border-border rounded px-4 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-api-orange/30"
           />
@@ -108,7 +87,19 @@ export function AuthTab() {
             <input
               type="text"
               value={auth.basic?.username || ''}
-              onChange={(e) => handleBasicUsernameChange(e.target.value)}
+              onChange={(e) =>
+                updateTabRequest(activeTab.id, (req) => ({
+                  ...req,
+                  auth: {
+                    ...req.auth,
+                    type: 'basic',
+                    basic: {
+                      username: e.target.value,
+                      password: req.auth.basic?.password || '',
+                    },
+                  },
+                }))
+              }
               placeholder="Username"
               className="w-full bg-input border border-border rounded px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-api-orange/30"
             />
@@ -118,7 +109,19 @@ export function AuthTab() {
             <input
               type="password"
               value={auth.basic?.password || ''}
-              onChange={(e) => handleBasicPasswordChange(e.target.value)}
+              onChange={(e) =>
+                updateTabRequest(activeTab.id, (req) => ({
+                  ...req,
+                  auth: {
+                    ...req.auth,
+                    type: 'basic',
+                    basic: {
+                      username: req.auth.basic?.username || '',
+                      password: e.target.value,
+                    },
+                  },
+                }))
+              }
               placeholder="Password"
               className="w-full bg-input border border-border rounded px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-api-orange/30"
             />
@@ -127,8 +130,51 @@ export function AuthTab() {
       )}
 
       {auth.type === 'apiKey' && (
-        <div className="p-3 bg-input border border-border rounded text-sm text-muted-foreground">
-          API Key auth coming soon
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <label className="text-sm font-medium text-foreground block mb-2">Key</label>
+            <input
+              type="text"
+              value={auth.apiKey?.key || ''}
+              onChange={(e) =>
+                updateTabRequest(activeTab.id, (req) => ({
+                  ...req,
+                  auth: {
+                    ...req.auth,
+                    type: 'apiKey',
+                    apiKey: {
+                      key: e.target.value,
+                      value: req.auth.apiKey?.value || '',
+                      in: req.auth.apiKey?.in || 'header',
+                    },
+                  },
+                }))
+              }
+              className="w-full bg-input border border-border rounded px-4 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-api-orange/30"
+            />
+          </div>
+          <div>
+            <label className="text-sm font-medium text-foreground block mb-2">Value</label>
+            <input
+              type="text"
+              value={auth.apiKey?.value || ''}
+              onChange={(e) =>
+                updateTabRequest(activeTab.id, (req) => ({
+                  ...req,
+                  auth: {
+                    ...req.auth,
+                    type: 'apiKey',
+                    apiKey: {
+                      key: req.auth.apiKey?.key || '',
+                      value: e.target.value,
+                      in: req.auth.apiKey?.in || 'header',
+                    },
+                  },
+                }))
+              }
+              className="w-full bg-input border border-border rounded px-4 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-api-orange/30"
+            />
+          </div>
         </div>
       )}
     </div>

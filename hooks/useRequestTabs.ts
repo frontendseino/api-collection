@@ -1,5 +1,6 @@
 import { useState, useCallback, useId } from 'react';
 import type { RequestTab, Request, Response, HTTPMethod } from '@/types/api';
+import { EMPTY_REQUEST_AUTH, EMPTY_REQUEST_BODY } from '@/types/request';
 
 const createDefaultRequest = (): Request => ({
   id: Math.random().toString(36).substring(7),
@@ -7,13 +8,8 @@ const createDefaultRequest = (): Request => ({
   url: '',
   params: [],
   headers: [],
-  body: {
-    type: 'none',
-    content: '',
-  },
-  auth: {
-    type: 'none',
-  },
+  body: { ...EMPTY_REQUEST_BODY },
+  auth: { ...EMPTY_REQUEST_AUTH },
 });
 
 const createDefaultTab = (name: string = 'New Request'): RequestTab => ({

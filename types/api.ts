@@ -1,38 +1,7 @@
 import type { OpenApiEnvironmentOption, OpenApiLeafNode } from '@/types/openapi';
+import type { KeyValuePair, RequestAuth, RequestBody } from '@/types/request';
 
 export type HTTPMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS';
-
-export type AuthType = 'none' | 'bearer' | 'basic' | 'apiKey';
-
-export type BodyType = 'none' | 'form-data' | 'urlencoded' | 'raw' | 'json' | 'xml';
-
-export interface KeyValuePair {
-  id: string;
-  key: string;
-  value: string;
-  enabled: boolean;
-}
-
-export interface FormDataFile {
-  id: string;
-  key: string;
-  file: File | null;
-  enabled: boolean;
-}
-
-export interface Auth {
-  type: AuthType;
-  bearer?: string;
-  basic?: {
-    username: string;
-    password: string;
-  };
-  apiKey?: {
-    key: string;
-    value: string;
-    in: 'header' | 'query';
-  };
-}
 
 export interface Request {
   id: string;
@@ -40,17 +9,16 @@ export interface Request {
   url: string;
   params: KeyValuePair[];
   headers: KeyValuePair[];
-  body: {
-    type: BodyType;
-    content: string;
-    formData?: FormDataFile[];
-  };
-  auth: Auth;
+  body: RequestBody;
+  auth: RequestAuth;
   xMarkId?: string;
   isDoc?: boolean;
   docContent?: string;
   openApiDetail?: OpenApiLeafNode;
   openApiEnvironments?: OpenApiEnvironmentOption[];
+  selectedOpenApiEnvironmentId?: string;
+  openApiEnvironmentValues?: Record<string, string>;
+  openApiBaseUrl?: string;
 }
 
 export interface Response {
@@ -134,3 +102,5 @@ export interface HistoryEntry {
 export interface HistoryStore {
   entries: HistoryEntry[];
 }
+
+export type { KeyValuePair } from '@/types/request';

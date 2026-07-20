@@ -17,7 +17,7 @@ export function RequestTabs() {
 
   const paramsCount = currentTab.request.params.length;
   const headersCount = currentTab.request.headers.length;
-  const bodyConfigured = currentTab.request.body.type !== 'none';
+  const bodyConfigured = currentTab.request.body.mode !== 'none';
   const authConfigured = currentTab.request.auth.type !== 'none';
 
   const TabLabel = ({ label, count, hasIndicator }: { label: string; count?: number; hasIndicator?: boolean }) => (

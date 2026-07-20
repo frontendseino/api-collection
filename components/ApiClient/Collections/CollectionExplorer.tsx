@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Search, 
   ChevronDown, 
@@ -16,6 +16,7 @@ import {
   Lock
 } from 'lucide-react';
 import { parseOpenApiToTree, FolderNode, LeafNode, TreeNode } from '@/lib/openapi-tree-parser';
+import { buildFetchRequest, RequestBuildError } from '@/lib/api-client';
 import { HTTPMethod, SavedRequest } from '@/types/api';
 
 // Realistic sample tree matching the data model specifications
@@ -158,6 +159,119 @@ export function CollectionExplorer({ onOpenRequest }: CollectionExplorerProps) {
     return parseOpenApiToTree(openapiJson, docFolderOverrides);
   }, [openapiJson, docFolderOverrides]);
 
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production') return;
+
+    const leaves: LeafNode[] = [];
+    const collectLeaves = (node: FolderNode) => {
+      node.children.forEach((child) => {
+        if (child.type === 'folder') {
+          collectLeaves(child as FolderNode);
+        } else {
+          leaves.push(child as LeafNode);
+        }
+      });
+    };
+    collectLeaves(fullTree);
+
+    leaves.forEach((leaf) => {
+      if (leaf.type === 'doc') return;
+      const rawOperation = openapiJson?.paths?.[leaf.url]?.[(leaf.method || '').toLowerCase()];
+      if (!rawOperation || typeof rawOperation !== 'object') return;
+
+      const rawParameters = [
+        ...(Array.isArray(openapiJson?.paths?.[leaf.url]?.parameters) ? openapiJson.paths[leaf.url].parameters : []),
+        ...(Array.isArray(rawOperation.parameters) ? rawOperation.parameters : []),
+      ];
+      const rawContentTypes = Object.keys(rawOperation.requestBody?.content || {});
+      const authLikeParam = rawParameters.find(
+        (param: any) =>
+          (param?.in === 'header' || param?.in === 'query') &&
+          /token|auth|api[_-]?key|secret|bearer/i.test(param?.name || '')
+      );
+      let payloadBody: ReturnType<typeof buildFetchRequest>['body'];
+      let payloadType: ReturnType<typeof buildFetchRequest>['bodyType'] = 'none';
+      try {
+        ({ body: payloadBody, bodyType: payloadType } = buildFetchRequest(
+          leaf,
+          {
+            host: '',
+            ...Object.fromEntries(
+              (fullTree.environments || []).flatMap((environment) =>
+                environment.variables.map((variable) => [variable.name, variable.defaultValue || ''])
+              )
+            ),
+          },
+          ''
+        ));
+      } catch (error) {
+        if (!(error instanceof RequestBuildError)) {
+          console.warn('[OpenAPI self-check] URL build threw unexpectedly', {
+            method: leaf.method,
+            url: leaf.url,
+            error,
+          });
+        }
+      }
+
+      const renderedParamCount =
+        leaf.parameters.filter((param) => ['query', 'path', 'header'].includes(param.in)).length;
+
+      if (rawParameters.length !== renderedParamCount) {
+        console.warn('[OpenAPI self-check] Parameter count mismatch', {
+          method: leaf.method,
+          url: leaf.url,
+          raw: rawParameters.length,
+          rendered: renderedParamCount,
+        });
+      }
+
+      if (rawContentTypes.includes('application/json') && !(leaf.requestBody?.mode === 'raw' && leaf.requestBody?.rawType === 'json')) {
+        console.warn('[OpenAPI self-check] JSON body mode mismatch', { method: leaf.method, url: leaf.url });
+      }
+
+      if (
+        (rawContentTypes.includes('multipart/form-data') && leaf.requestBody?.mode !== 'form-data') ||
+        (rawContentTypes.includes('application/x-www-form-urlencoded') && leaf.requestBody?.mode !== 'urlencoded')
+      ) {
+        console.warn('[OpenAPI self-check] Form body mode mismatch', {
+          method: leaf.method,
+          url: leaf.url,
+          contentTypes: rawContentTypes,
+          parsedMode: leaf.requestBody?.mode,
+        });
+      }
+
+      if (authLikeParam && leaf.auth.type !== 'apiKey') {
+        console.warn('[OpenAPI self-check] Auth detection mismatch', {
+          method: leaf.method,
+          url: leaf.url,
+          authLikeParam: authLikeParam.name,
+          parsedAuth: leaf.auth,
+        });
+      }
+
+      if (['GET', 'HEAD'].includes(leaf.method || '') && payloadBody === undefined) {
+        console.warn('[OpenAPI self-check] GET/HEAD body missing from proxy payload', {
+          method: leaf.method,
+          url: leaf.url,
+        });
+      }
+
+      const rawExample = rawOperation.requestBody?.content?.['application/json']?.example
+        ?? rawOperation.requestBody?.content?.['multipart/form-data']?.example
+        ?? rawOperation.requestBody?.content?.['application/x-www-form-urlencoded']?.example;
+
+      if (rawExample && payloadBody === undefined && payloadType !== 'none') {
+        console.warn('[OpenAPI self-check] Non-empty request body missing from fetch builder', {
+          method: leaf.method,
+          url: leaf.url,
+          contentTypes: rawContentTypes,
+        });
+      }
+    });
+  }, [fullTree, openapiJson]);
+
   // Search and Scope states
   const [searchQuery, setSearchQuery] = useState('');
   const [searchScope, setSearchScope] = useState<'All' | 'URL' | 'Name' | 'Tag'>('All');
@@ -299,44 +413,54 @@ export function CollectionExplorer({ onOpenRequest }: CollectionExplorerProps) {
   // Convert LeafNode to SavedRequest to trigger client callback
   const handleItemClick = (leaf: LeafNode) => {
     const isDoc = leaf.protocol === 'doc';
-    const queryParams = leaf.parameters.filter((param) => param.in === 'query');
+    const requestParams = leaf.parameters.filter((param) => param.in === 'query' || param.in === 'path');
     const headerParams = leaf.parameters.filter((param) => param.in === 'header');
+    const environmentValues = Object.fromEntries(
+      (fullTree.environments || []).flatMap((environment) =>
+        environment.variables.map((variable) => [variable.name, variable.defaultValue || ''])
+      )
+    );
     const savedRequest: SavedRequest = {
       id: leaf.id,
       name: leaf.label,
       method: (leaf.protocol === 'http' ? (leaf.method as HTTPMethod) : 'GET'),
       url: isDoc ? '' : leaf.url,
-      params: queryParams.map((param) => ({
-        id: `${leaf.id}-param-${param.name}`,
+      params: requestParams.map((param) => ({
+        id: `${leaf.id}-${param.in}-${param.name}`,
         key: param.name,
         value: param.example || '',
         enabled: true,
+        location: param.in,
+        description: param.description,
+        required: param.required,
       })),
       headers: headerParams.map((param) => ({
         id: `${leaf.id}-header-${param.name}`,
         key: param.name,
         value: param.example || '',
         enabled: true,
+        location: param.in,
+        description: param.description,
+        required: param.required,
       })),
       body: {
-        type: leaf.requestBody?.contentType?.includes('json') ? 'json' : leaf.requestBody ? 'raw' : 'none',
-        content: leaf.requestBody?.example || '',
+        mode: leaf.requestBody?.mode || 'none',
+        rawType: leaf.requestBody?.rawType,
+        rawContent: leaf.requestBody?.rawContent || '',
+        formFields: leaf.requestBody?.formFields || [],
       },
-      auth: leaf.auth
-        ? {
-            type: 'apiKey',
-            apiKey: {
-              key: leaf.auth.headerName,
-              value: leaf.auth.example || '',
-              in: 'header',
-            },
-          }
-        : { type: 'none' },
+      auth: leaf.auth || { type: 'none' },
       xMarkId: leaf.meta.markId,
       isDoc,
       docContent: leaf.docContent || '',
       openApiDetail: leaf,
       openApiEnvironments: fullTree.environments || [],
+      selectedOpenApiEnvironmentId: fullTree.environments?.[0]?.id || undefined,
+      openApiEnvironmentValues: {
+        host: '',
+        ...environmentValues,
+      },
+      openApiBaseUrl: '',
       savedAt: new Date().toISOString()
     };
     onOpenRequest(savedRequest, 'openapi-imported');

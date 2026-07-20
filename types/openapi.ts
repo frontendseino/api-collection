@@ -1,3 +1,5 @@
+import type { RequestAuth, RequestBody } from '@/types/request';
+
 export type OpenApiParameterLocation = 'query' | 'path' | 'header' | 'cookie';
 
 export interface OpenApiLeafParameter {
@@ -5,10 +7,11 @@ export interface OpenApiLeafParameter {
   in: OpenApiParameterLocation;
   required: boolean;
   example?: string;
+  description?: string;
   schema?: { type: string };
 }
 
-export interface OpenApiLeafRequestBody {
+export interface OpenApiLeafRequestBody extends RequestBody {
   contentType: string;
   schema: object;
   example?: string;
@@ -21,10 +24,7 @@ export interface OpenApiLeafResponse {
   example?: string;
 }
 
-export interface OpenApiLeafAuth {
-  headerName: string;
-  example?: string;
-}
+export type OpenApiLeafAuth = RequestAuth;
 
 export interface OpenApiLeafMeta {
   markId?: string;
@@ -55,7 +55,7 @@ export interface OpenApiLeafNode {
   parameters: OpenApiLeafParameter[];
   requestBody?: OpenApiLeafRequestBody;
   responses: OpenApiLeafResponse[];
-  auth?: OpenApiLeafAuth;
+  auth: OpenApiLeafAuth;
   meta: OpenApiLeafMeta;
   docContent?: string;
   tags: string[];

@@ -167,10 +167,10 @@ export function exportToOpenAPI3(collection: Collection, environments: Environme
       }
 
       let requestBody: any = undefined;
-      if (request.body && request.body.type === 'json' && request.body.content) {
+      if (request.body && request.body.mode === 'raw' && request.body.rawType === 'json' && request.body.rawContent) {
         let schema = { type: 'object', properties: {} };
         try {
-          const parsed = JSON.parse(request.body.content);
+          const parsed = JSON.parse(request.body.rawContent);
           schema = inferJsonSchema(parsed);
         } catch (e) {
           // ignore parsing error, fallback to empty schema
@@ -180,7 +180,7 @@ export function exportToOpenAPI3(collection: Collection, environments: Environme
           content: {
             'application/json': {
               schema,
-              example: request.body.content,
+              example: request.body.rawContent,
             },
           },
         };

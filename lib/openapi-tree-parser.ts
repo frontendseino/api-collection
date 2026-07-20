@@ -3,8 +3,10 @@ import type {
   OpenApiLeafAuth,
   OpenApiLeafNode,
   OpenApiLeafParameter,
+  OpenApiLeafRequestBody,
   OpenApiLeafResponse,
 } from '@/types/openapi';
+import type { KeyValuePair, RawSubType } from '@/types/request';
 
 export interface LeafNode extends OpenApiLeafNode {}
 
@@ -20,9 +22,9 @@ export interface FolderNode {
 export type TreeNode = FolderNode | LeafNode;
 
 const generateId = () => Math.random().toString(36).substring(2) + Date.now().toString(36);
-const AUTH_HEADER_PATTERN = /(authorization|access[_-]?token|api[_-]?key|x-api-key|token|secret|session)/i;
+const AUTH_PATTERN = /token|auth|api[_-]?key|secret|bearer/i;
 
-const pickExample = (value: any): string | undefined => {
+const stringifyExample = (value: unknown): string | undefined => {
   if (value === undefined || value === null || value === '') return undefined;
   if (typeof value === 'string') return value;
   try {
@@ -46,7 +48,7 @@ const parseServers = (servers: any[]): OpenApiEnvironmentOption[] => {
   }));
 };
 
-const getParameters = (pathParameters: any[] = [], methodParameters: any[] = []): OpenApiLeafParameter[] => {
+const parseParameters = (pathParameters: any[] = [], methodParameters: any[] = []): OpenApiLeafParameter[] => {
   const deduped = new Map<string, OpenApiLeafParameter>();
 
   [...pathParameters, ...methodParameters].forEach((parameter: any) => {
@@ -56,7 +58,8 @@ const getParameters = (pathParameters: any[] = [], methodParameters: any[] = [])
       name: parameter.name || '',
       in: parameter.in,
       required: Boolean(parameter.required),
-      example: pickExample(parameter.example ?? parameter.schema?.example),
+      example: stringifyExample(parameter.example ?? parameter.schema?.example),
+      description: parameter.description || parameter.schema?.description || '',
       schema: parameter.schema?.type ? { type: parameter.schema.type } : undefined,
     };
 
@@ -67,45 +70,110 @@ const getParameters = (pathParameters: any[] = [], methodParameters: any[] = [])
   return [...deduped.values()];
 };
 
-const getRequestBody = (requestBody: any) => {
+const toFormField = (key: string, value = '', description = ''): KeyValuePair => ({
+  id: `${key}-${Math.random().toString(36).slice(2, 8)}`,
+  key,
+  value,
+  enabled: true,
+  description,
+});
+
+const extractFields = (schema: any, exampleValue: any): KeyValuePair[] => {
+  const properties = schema?.properties && typeof schema.properties === 'object' ? schema.properties : {};
+  return Object.entries(properties).map(([key, property]: [string, any]) => ({
+    ...toFormField(
+      key,
+      stringifyExample(exampleValue?.[key] ?? property?.example) || '',
+      property?.description || ''
+    ),
+  }));
+};
+
+const inferRawType = (contentType: string): RawSubType => {
+  if (contentType.includes('json')) return 'json';
+  if (contentType.includes('xml')) return 'xml';
+  if (contentType.includes('html')) return 'html';
+  if (contentType.includes('javascript')) return 'javascript';
+  return 'text';
+};
+
+const parseRequestBody = (requestBody: any): OpenApiLeafRequestBody | undefined => {
   const content = requestBody?.content;
   if (!content || typeof content !== 'object') return undefined;
 
+  if (content['application/json']) {
+    const config = content['application/json'];
+    if (config?.schema) {
+      return {
+        contentType: 'application/json',
+        schema: config.schema,
+        example: stringifyExample(config.example ?? config.schema?.example),
+        mode: 'raw',
+        rawType: 'json',
+        rawContent: stringifyExample(config.example ?? config.schema?.example),
+      };
+    }
+  }
+
+  for (const contentType of ['multipart/form-data', 'application/x-www-form-urlencoded']) {
+    const config = content[contentType];
+    if (config?.schema) {
+      const exampleValue = config.example ?? config.schema?.example ?? {};
+      return {
+        contentType,
+        schema: config.schema,
+        example: stringifyExample(exampleValue),
+        mode: contentType === 'multipart/form-data' ? 'form-data' : 'urlencoded',
+        formFields: extractFields(config.schema, exampleValue),
+      };
+    }
+  }
+
   const firstEntry = Object.entries(content)[0] as [string, any] | undefined;
-  if (!firstEntry) return undefined;
-  const [contentType, contentConfig] = firstEntry;
-  if (!contentType || !contentConfig?.schema) return undefined;
+  if (!firstEntry || !firstEntry[1]?.schema) return undefined;
 
   return {
-    contentType,
-    schema: contentConfig.schema,
-    example: pickExample(contentConfig.example ?? contentConfig.schema?.example),
+    contentType: firstEntry[0],
+    schema: firstEntry[1].schema,
+    example: stringifyExample(firstEntry[1].example ?? firstEntry[1].schema?.example),
+    mode: 'raw',
+    rawType: inferRawType(firstEntry[0]),
+    rawContent: stringifyExample(firstEntry[1].example ?? firstEntry[1].schema?.example),
   };
 };
 
-const getResponses = (responses: Record<string, any> = {}): OpenApiLeafResponse[] => {
+const parseResponses = (responses: Record<string, any> = {}): OpenApiLeafResponse[] => {
   return Object.entries(responses).map(([status, response]: [string, any]) => {
     const content = response?.content && typeof response.content === 'object' ? response.content : {};
     const firstEntry = Object.entries(content)[0] as [string, any] | undefined;
-    const contentType = firstEntry?.[0];
-    const contentConfig = firstEntry?.[1];
 
     return {
       status,
       description: response?.description || '',
-      contentType,
-      example: pickExample(contentConfig?.example ?? contentConfig?.schema?.example),
+      contentType: firstEntry?.[0],
+      example: stringifyExample(firstEntry?.[1]?.example ?? firstEntry?.[1]?.schema?.example),
     };
   });
 };
 
-const getAuth = (parameters: OpenApiLeafParameter[]): OpenApiLeafAuth | undefined => {
-  const authParam = parameters.find((parameter) => parameter.in === 'header' && AUTH_HEADER_PATTERN.test(parameter.name));
-  if (!authParam) return undefined;
+const parseAuth = (parameters: OpenApiLeafParameter[]): OpenApiLeafAuth => {
+  const authParam = parameters.find(
+    (parameter) =>
+      (parameter.in === 'header' || parameter.in === 'query') &&
+      AUTH_PATTERN.test(parameter.name)
+  );
+
+  if (!authParam) {
+    return { type: 'none' };
+  }
 
   return {
-    headerName: authParam.name,
-    example: authParam.example,
+    type: 'apiKey',
+    apiKey: {
+      key: authParam.name,
+      value: authParam.example || '',
+      in: authParam.in === 'query' ? 'query' : 'header',
+    },
   };
 };
 
@@ -128,16 +196,13 @@ export function parseOpenApiToTree(
   const folderMap = new Map<string, FolderNode>();
 
   const getOrCreateFolderByPath = (fullPath: string): FolderNode => {
-    if (folderMap.has(fullPath)) {
-      return folderMap.get(fullPath)!;
-    }
+    if (folderMap.has(fullPath)) return folderMap.get(fullPath)!;
 
     const segments = fullPath.split('/');
     let currentPath = '';
-    let currentParent: FolderNode = rootNode;
+    let currentParent = rootNode;
 
-    for (let i = 0; i < segments.length; i++) {
-      const segment = segments[i];
+    for (const segment of segments) {
       if (!segment) continue;
       currentPath = currentPath ? `${currentPath}/${segment}` : segment;
 
@@ -169,42 +234,27 @@ export function parseOpenApiToTree(
       const protocol = (methodVal['x-protocol'] || 'http').toLowerCase() as LeafNode['protocol'];
       const isDoc = protocol === 'doc';
       const validMethods = ['get', 'post', 'put', 'patch', 'delete', 'options', 'head', 'trace'];
-
-      if (!isDoc && !validMethods.includes(methodKey.toLowerCase()) && !methodVal['x-protocol']) {
-        return;
-      }
+      if (!isDoc && !validMethods.includes(methodKey.toLowerCase()) && !methodVal['x-protocol']) return;
 
       const summary = methodVal.summary || (isDoc ? 'Documentation' : pathKey);
       const targetId = methodVal['x-target-id'] || generateId();
       const tags: string[] = Array.isArray(methodVal.tags) ? methodVal.tags : [];
-      const label = isDoc ? summary : methodVal.summary || pathKey;
-
-      let methodStr: string | null = null;
-      if (protocol === 'http') {
-        methodStr = methodKey.toUpperCase();
-      } else if (protocol === 'sse' || protocol === 'ws') {
-        methodStr = protocol.toUpperCase();
-      }
-
       const rawPathParameters = Array.isArray(pathValue.parameters) ? pathValue.parameters : [];
       const rawMethodParameters = Array.isArray(methodVal.parameters) ? methodVal.parameters : [];
-      const parameters = isDoc ? [] : getParameters(rawPathParameters, rawMethodParameters);
-      const requestBody = isDoc ? undefined : getRequestBody(methodVal.requestBody);
-      const responses = isDoc ? [] : getResponses(methodVal.responses || {});
-      const auth = isDoc ? undefined : getAuth(parameters);
+      const parameters = isDoc ? [] : parseParameters(rawPathParameters, rawMethodParameters);
 
       const leaf: LeafNode = {
         id: targetId,
         type: isDoc ? 'doc' : 'request',
         protocol,
-        method: methodStr,
-        label,
+        method: isDoc ? null : protocol === 'http' ? methodKey.toUpperCase() : protocol.toUpperCase(),
+        label: summary,
         url: pathKey,
         description: methodVal.description || '',
         parameters,
-        requestBody,
-        responses,
-        auth,
+        requestBody: isDoc ? undefined : parseRequestBody(methodVal.requestBody),
+        responses: isDoc ? [] : parseResponses(methodVal.responses || {}),
+        auth: isDoc ? { type: 'none' } : parseAuth(parameters),
         meta: {
           markId: methodVal['x-mark-id'],
           updatedAt: methodVal['x-updated-at'],
@@ -225,16 +275,9 @@ export function parseOpenApiToTree(
         }
       }
 
-      let folderPath = '';
-      if (isDoc) {
-        folderPath = docFolderOverrides[targetId] || '';
-      } else {
-        folderPath = tags[0] || '';
-      }
-
+      const folderPath = isDoc ? docFolderOverrides[targetId] || '' : tags[0] || '';
       if (folderPath) {
-        const folder = getOrCreateFolderByPath(folderPath);
-        folder.children.push(leaf);
+        getOrCreateFolderByPath(folderPath).children.push(leaf);
       } else {
         rootNode.children.push(leaf);
       }
@@ -258,13 +301,11 @@ export function parseOpenApiToTree(
 
     folders.sort((a, b) => a.name.localeCompare(b.name));
     leaves.sort((a, b) => a.label.localeCompare(b.label));
-
     node.children = [...folders, ...leaves];
     node.itemCount = leavesCount;
     return leavesCount;
   };
 
   computeCountsAndSort(rootNode);
-
   return rootNode;
 }

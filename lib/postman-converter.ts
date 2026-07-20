@@ -1,8 +1,9 @@
 import { Collection, SavedRequest, Folder, HTTPMethod } from '@/types/api';
+import type { BodyMode, RawSubType } from '@/types/request';
 
 interface PostmanRequest {
   name: string;
-  request: {
+  request?: {
     method?: string;
     header?: Array<{ key: string; value: string }>;
     body?: {
@@ -77,7 +78,7 @@ function processPostmanItems(
 }
 
 function convertPostmanRequest(item: PostmanItem): SavedRequest {
-  const req = item.request;
+  const req = item.request || {};
   const url = typeof req.url === 'string' ? req.url : req.url?.raw || '';
   const method = (req.method || 'GET').toUpperCase() as HTTPMethod;
 
@@ -88,17 +89,27 @@ function convertPostmanRequest(item: PostmanItem): SavedRequest {
     enabled: true,
   }));
 
-  let bodyType: 'none' | 'raw' | 'json' | 'form-data' | 'urlencoded' | 'xml' =
-    'none';
-  let bodyContent = '';
+  let bodyMode: BodyMode = 'none';
+  let rawType: RawSubType | undefined;
+  let rawContent = '';
+  let formFields: SavedRequest['body']['formFields'] = [];
 
   if (req.body) {
-    bodyType = (req.body.mode || 'raw') as any;
+    bodyMode = (req.body.mode || 'raw') as BodyMode;
     if (req.body.raw) {
-      bodyContent = req.body.raw;
-      if (bodyType === 'raw' && bodyContent.trim().startsWith('{')) {
-        bodyType = 'json';
+      rawContent = req.body.raw;
+      if (bodyMode === 'raw') {
+        rawType = rawContent.trim().startsWith('{') ? 'json' : 'text';
       }
+    }
+    if (req.body.formdata) {
+      bodyMode = 'form-data';
+      formFields = req.body.formdata.map((field) => ({
+        id: Math.random().toString(36).substring(2),
+        key: field.key,
+        value: field.value,
+        enabled: true,
+      }));
     }
   }
 
@@ -110,8 +121,10 @@ function convertPostmanRequest(item: PostmanItem): SavedRequest {
     params: [],
     headers,
     body: {
-      type: bodyType,
-      content: bodyContent,
+      mode: bodyMode,
+      rawType,
+      rawContent,
+      formFields,
     },
     auth: { type: 'none' },
     savedAt: new Date().toISOString(),
@@ -147,10 +160,14 @@ function convertFoldersAndRequests(
           value: h.value,
         })),
         body:
-          req.body.type !== 'none'
+          req.body.mode !== 'none'
             ? {
-                mode: req.body.type,
-                raw: req.body.content,
+                mode: req.body.mode === 'raw' && req.body.rawType === 'json' ? 'raw' : req.body.mode,
+                raw: req.body.rawContent,
+                formdata: req.body.formFields?.map((field) => ({
+                  key: field.key,
+                  value: field.value,
+                })),
               }
             : undefined,
         url: {

@@ -51,11 +51,17 @@ export function UrlInput({ value, onChange }: UrlInputProps) {
           ...h,
           value: resolveVariables(h.value, activeEnv.variables),
         }));
-        if (requestToSend.body.type !== 'none') {
-          requestToSend.body.content = resolveVariables(
-            requestToSend.body.content,
+        if (requestToSend.body.rawContent) {
+          requestToSend.body.rawContent = resolveVariables(
+            requestToSend.body.rawContent,
             activeEnv.variables
           );
+        }
+        if (requestToSend.body.formFields) {
+          requestToSend.body.formFields = requestToSend.body.formFields.map((field) => ({
+            ...field,
+            value: resolveVariables(field.value, activeEnv.variables),
+          }));
         }
       }
 

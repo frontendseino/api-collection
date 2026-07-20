@@ -17,16 +17,16 @@ export function Splitter({
   const containerRef = useRef<HTMLDivElement>(null);
   const isVertical = orientation === 'vertical';
 
-  const handleMouseDown = () => {
+  const handleMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
     const startSize = size;
-    const startX = window.event instanceof MouseEvent ? window.event.clientX : 0;
+    const startPointer = isVertical ? event.clientX : event.clientY;
 
     const handleMouseMove = (e: MouseEvent) => {
       if (!containerRef.current) return;
 
       const container = containerRef.current;
       const containerSize = isVertical ? container.clientWidth : container.clientHeight;
-      const delta = isVertical ? e.clientX - startX : e.clientY - startX;
+      const delta = (isVertical ? e.clientX : e.clientY) - startPointer;
       const newSize = Math.max(20, Math.min(80, startSize + (delta / containerSize) * 100));
       setSize(newSize);
     };
@@ -45,16 +45,16 @@ export function Splitter({
       ref={containerRef}
       className={`flex ${isVertical ? 'flex-row' : 'flex-col'} h-full w-full`}
     >
-      <div style={{ flex: `0 0 ${size}%` }} className="overflow-hidden">
+      <div style={{ flex: `0 0 ${size}%` }} className="min-h-0 min-w-0 overflow-hidden">
         {children[0]}
       </div>
 
       <div
         onMouseDown={handleMouseDown}
-        className={`${isVertical ? 'w-1 cursor-col-resize' : 'h-1 cursor-row-resize'} bg-border hover:bg-api-orange/30 transition-colors select-none`}
+        className={`${isVertical ? 'h-full w-1 cursor-col-resize' : 'h-1 w-full cursor-row-resize'} shrink-0 bg-border hover:bg-api-orange/30 transition-colors select-none`}
       />
 
-      <div style={{ flex: `0 0 ${100 - size}%` }} className="overflow-hidden">
+      <div style={{ flex: `0 0 ${100 - size}%` }} className="min-h-0 min-w-0 overflow-hidden">
         {children[1]}
       </div>
     </div>

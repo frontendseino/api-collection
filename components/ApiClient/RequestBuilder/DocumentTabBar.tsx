@@ -3,12 +3,13 @@
 import { Plus, X, MoreVertical, BookOpen } from 'lucide-react';
 import { useRequest } from '@/context/RequestContext';
 import { METHOD_COLORS } from '@/lib/constants';
+import type { HTTPMethod } from '@/types/api';
 
 export function DocumentTabBar() {
   const { tabs, activeTabId, setActiveTabId, createNewTab, closeTab } = useRequest();
 
   const getMethodColor = (method: string) => {
-    const colors = METHOD_COLORS[method as any];
+    const colors = METHOD_COLORS[method as HTTPMethod];
     return colors?.text || 'text-zinc-400';
   };
 

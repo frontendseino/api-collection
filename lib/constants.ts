@@ -1,4 +1,5 @@
 import type { HTTPMethod } from '@/types/api';
+import type { BodyMode, RawSubType, RequestAuthType } from '@/types/request';
 
 export const HTTP_METHODS: HTTPMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
@@ -69,15 +70,19 @@ export const getStatusColor = (status: number): string => {
   return 'text-red-400 bg-red-500/10';
 };
 
-export const AUTH_TYPES = ['none', 'bearer', 'basic', 'apiKey'] as const;
+export const AUTH_TYPES: RequestAuthType[] = ['none', 'bearer', 'basic', 'apiKey'];
 
-export const BODY_TYPES = ['none', 'json', 'xml', 'form-data', 'urlencoded', 'raw'] as const;
+export const BODY_TYPES: BodyMode[] = ['none', 'form-data', 'urlencoded', 'raw', 'binary', 'graphql'];
+
+export const RAW_BODY_TYPES: RawSubType[] = ['text', 'javascript', 'json', 'html', 'xml'];
 
 export const CONTENT_TYPE_MAP: Record<string, string> = {
   json: 'application/json',
   xml: 'application/xml',
   'form-data': 'multipart/form-data',
   urlencoded: 'application/x-www-form-urlencoded',
+  graphql: 'application/json',
   html: 'text/html',
+  javascript: 'application/javascript',
   text: 'text/plain',
 };

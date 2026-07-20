@@ -236,8 +236,7 @@ export async function parseOpenAPI3(data: OpenAPI3Data): Promise<ParseResult> {
             params: [],
             headers: [],
             body: {
-              type: 'none',
-              content: '',
+              mode: 'none',
             },
             auth: { type: 'none' },
             isDoc: true,
@@ -312,12 +311,14 @@ export async function parseOpenAPI3(data: OpenAPI3Data): Promise<ParseResult> {
             });
           }
 
-          let bodyType: 'none' | 'json' = 'none';
-          let bodyContent = '';
+          let bodyMode: 'none' | 'raw' = 'none';
+          let rawType: 'json' | undefined;
+          let rawContent = '';
           const jsonBody = reqObj.requestBody?.content?.['application/json'];
           if (jsonBody) {
-            bodyType = 'json';
-            bodyContent = parseSafeJsonExample(jsonBody.example || '');
+            bodyMode = 'raw';
+            rawType = 'json';
+            rawContent = parseSafeJsonExample(jsonBody.example || '');
           }
 
           const savedRequest: SavedRequest = {
@@ -328,8 +329,9 @@ export async function parseOpenAPI3(data: OpenAPI3Data): Promise<ParseResult> {
             params,
             headers,
             body: {
-              type: bodyType,
-              content: bodyContent,
+              mode: bodyMode,
+              rawType,
+              rawContent,
             },
             auth: { type: 'none' },
             xMarkId: reqObj['x-mark-id'],
